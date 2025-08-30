@@ -1,0 +1,7 @@
+# Python packages for our project
+requests
+beautifulsoup4
+psycopg2-binary
+python-dotenv
+Flask
+Flask-Cors

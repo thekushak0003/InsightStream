@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>InsightStream - AI Analytics Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        /* Custom styles for a more polished, data-dashboard look */
+        body { background-color: #f1f5f9; font-family: 'Inter', sans-serif; }
+        .sentiment-bar-fill { transition: width 0.6s cubic-bezier(0.25, 1, 0.5, 1); }
+        .source-btn.active {
+            background-color: #2563eb; /* Tailwind's blue-600 */
+            color: white;
+            box-shadow: 0 4px 14px 0 rgb(0 118 255 / 39%);
+        }
+        .article-card { transition: all 0.3s ease-in-out; }
+        /* This style is for the fade-in animation */
+        .fade-in { animation: fadeInAnimation 0.5s ease-in forwards; }
+        @keyframes fadeInAnimation { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body class="text-gray-800">
+    <div class="container mx-auto px-4 py-8 max-w-7xl">
+        <header class="text-center mb-8">
+            <h1 class="text-5xl font-bold text-gray-900 tracking-tight">InsightStream</h1>
+            <p class="text-xl text-gray-600 mt-2">AI-Powered Market News & Analytics</p>
+        </header>
+
+        <!-- --- NEW: Analytics Dashboard Section --- -->
+        <section id="analytics-dashboard" class="bg-white p-6 rounded-2xl shadow-lg mb-12 opacity-0">
+            <h2 class="text-2xl font-bold text-gray-800 mb-5">Analytics Overview</h2>
+            
+            <!-- Overall Sentiment Meter -->
+            <div class="mb-6">
+                <h3 class="text-lg font-semibold text-gray-700 mb-2">Overall Market Sentiment</h3>
+                <div id="sentiment-meter" class="w-full bg-gray-200 rounded-full h-8 flex overflow-hidden shadow-inner text-xs font-bold">
+                    <!-- Sentiment bars are dynamically generated here by JavaScript -->
+                </div>
+                <div id="sentiment-legend" class="flex justify-center gap-4 mt-2 text-sm text-gray-600">
+                    <!-- Legend is dynamically generated here -->
+                </div>
+            </div>
+
+            <!-- Source Filtering -->
+            <div>
+                <h3 class="text-lg font-semibold text-gray-700 mb-3">Filter by Source</h3>
+                <div id="source-filters" class="flex flex-wrap gap-3">
+                    <button class="source-btn active font-semibold py-2 px-4 rounded-full bg-gray-200 text-gray-700 transition-all duration-200 ease-in-out hover:bg-gray-300" onclick="filterBySource(this, 'all')">All Sources</button>
+                    <!-- More filter buttons are dynamically generated here -->
+                </div>
+            </div>
+        </section>
+
+        <main id="main-content">
+            <div id="loading-indicator" class="text-center py-10"><p class="text-lg text-gray-500">Fetching latest insights...</p></div>
+            <div id="articles-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+                <!-- Article cards are dynamically generated here -->
+            </div>
+            <div id="error-message" class="hidden text-center bg-red-100 border-l-4 border-red-500 text-red-700 p-4 mt-8">
+                <p class="font-bold">Error:</p>
+                <p>Could not fetch data. Please ensure the Python backend server (`app.py`) is running and accessible.</p>
+            </div>
+        </main>
+        <footer class="text-center mt-16 text-gray-500"><p>A Capstone Project by Abhay Tiwari</p></footer>
+    </div>
+
+    <script>
+        // --- CONFIG & DOM ELEMENTS ---
+        const ARTICLES_API = "http://127.0.0.1:5001/api/articles";
+        const ANALYTICS_API = "http://127.0.0.1:5001/api/analytics_summary";
+
+        const articlesGrid = document.getElementById('articles-grid');
+        const loadingIndicator = document.getElementById('loading-indicator');
+        const errorMessage = document.getElementById('error-message');
+        const analyticsDashboard = document.getElementById('analytics-dashboard');
+        const sentimentMeter = document.getElementById('sentiment-meter');
+        const sentimentLegend = document.getElementById('sentiment-legend');
+        const sourceFilters = document.getElementById('source-filters');
+
+        // --- RENDER FUNCTIONS ---
+        
+        const sentimentConfig = {
+            'POSITIVE': { color: 'bg-green-500', legend: 'Positive' },
+            'NEGATIVE': { color: 'bg-red-500', legend: 'Negative' },
+            'NEUTRAL': { color: 'bg-yellow-500', legend: 'Neutral' }
+        };
+
+        function createArticleCard(article) {
+            const config = sentimentConfig[article.sentiment.toUpperCase()] || { color: 'bg-gray-400' };
+            return `
+                <div class="article-card bg-white rounded-xl shadow-lg overflow-hidden flex flex-col" data-source="${article.source}">
+                    <div class="p-6 flex-grow">
+                        <div class="flex items-center justify-between mb-4">
+                            <span class="text-sm font-semibold text-gray-500 truncate pr-2">${article.source}</span>
+                            <div class="flex items-center gap-2 px-3 py-1 rounded-full ${config.color.replace('bg','bg-opacity-10')} flex-shrink-0">
+                                <div class="w-2.5 h-2.5 rounded-full ${config.color}"></div>
+                                <span class="text-sm font-bold ${config.color.replace('bg','text')}">${article.sentiment}</span>
+                            </div>
+                        </div>
+                        <h3 class="text-lg font-bold text-gray-900 mb-2 leading-tight">${article.title}</h3>
+                        <p class="text-gray-600 text-sm flex-grow">${article.summary}</p>
+                    </div>
+                    <div class="px-6 py-4 bg-gray-50 border-t border-gray-100">
+                        <a href="${article.url}" target="_blank" rel="noopener noreferrer" class="font-semibold text-blue-600 hover:text-blue-800 transition-colors duration-200">
+                            Read Full Article &rarr;
+                        </a>
+                    </div>
+                </div>`;
+        }
+
+        function renderAnalyticsDashboard(analytics) {
+            const { sentiment_distribution, source_distribution } = analytics;
+            const total = Object.values(sentiment_distribution).reduce((sum, count) => sum + count, 0);
+            
+            if (total > 0) {
+                sentimentMeter.innerHTML = ''; // Clear previous
+                sentimentLegend.innerHTML = ''; // Clear previous
+                for (const sentiment in sentimentConfig) {
+                    const count = sentiment_distribution[sentiment] || 0;
+                    const percent = (count / total) * 100;
+                    if (count > 0) {
+                        sentimentMeter.innerHTML += `<div class="sentiment-bar-fill ${sentimentConfig[sentiment].color} h-full text-white flex items-center justify-center" style="width: ${percent}%" title="${sentiment}: ${count} articles">${Math.round(percent)}%</div>`;
+                        sentimentLegend.innerHTML += `<div class="flex items-center gap-2"><div class="w-3 h-3 rounded-full ${sentimentConfig[sentiment].color}"></div><span>${sentimentConfig[sentiment].legend}</span></div>`;
+                    }
+                }
+            }
+            
+            for (const source in source_distribution) {
+                const count = source_distribution[source];
+                const btn = document.createElement('button');
+                btn.className = "source-btn font-semibold py-2 px-4 rounded-full bg-gray-200 text-gray-700 transition-all duration-200 ease-in-out hover:bg-gray-300";
+                btn.innerText = `${source} (${count})`;
+                btn.onclick = () => filterBySource(btn, source);
+                sourceFilters.appendChild(btn);
+            }
+            analyticsDashboard.classList.add('fade-in'); // Trigger fade-in animation
+        }
+        
+        // --- INTERACTIVITY ---
+        
+        function filterBySource(clickedButton, source) {
+            document.querySelectorAll('.source-btn').forEach(btn => btn.classList.remove('active'));
+            clickedButton.classList.add('active');
+
+            document.querySelectorAll('.article-card').forEach(card => {
+                card.style.display = (source === 'all' || card.dataset.source === source) ? 'flex' : 'none';
+            });
+        }
+
+        // --- MAIN APPLICATION LOGIC ---
+
+        async function initializeApp() {
+            try {
+                const [articlesResponse, analyticsResponse] = await Promise.all([
+                    fetch(ARTICLES_API),
+                    fetch(ANALYTICS_API)
+                ]);
+
+                if (!articlesResponse.ok || !analyticsResponse.ok) throw new Error('API request failed.');
+
+                const articles = await articlesResponse.json();
+                const analytics = await analyticsResponse.json();
+
+                loadingIndicator.style.display = 'none';
+                renderAnalyticsDashboard(analytics);
+
+                if (articles.length > 0) {
+                    articlesGrid.innerHTML = articles.map(createArticleCard).join('');
+                } else {
+                    loadingIndicator.innerHTML = '<p class="text-lg text-gray-500">No articles found. Please run the data pipeline scripts (`news_scraper.py` and `gemini_analyzer.py`).</p>';
+                    loadingIndicator.style.display = 'block';
+                }
+            } catch (error) {
+                console.error("Initialization Error:", error);
+                loadingIndicator.style.display = 'none';
+                errorMessage.classList.remove('hidden');
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', initializeApp);
+    </script>
+</body>
+</html>
